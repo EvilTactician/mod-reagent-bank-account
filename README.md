@@ -43,7 +43,7 @@ This module adds a server-backed reagent bank for trade goods, gems, and craftin
 - Optional deposit preview confirmation
 - Reverse last deposit/withdraw transaction
 - Sort categories and items by several modes
-- Movable, scalable addon window built from the default Blizzard UI, reskinned in DragonUI's retail look when [DragonUI](https://github.com/buildthehomelab/wow-addon-DragonUI) is installed
+- Movable, scalable addon window built from the default Blizzard UI, reskinned in DragonUI's retail look when [DragonUI](https://github.com/EvilTactician/wow-addon-DragonUI) is installed
 - Periodic auto-deposit timer (default every 300 seconds; paused while a profession window is open)
 - Launcher button in the backpack header (DragonUI combined bags, DragonUI backpack sort row, the stock backpack title bar, or Bagnon's title bar); with ArkInventory, AdiBags, OneBag3, Combuctor, ElvUI or Tukui bags it sits above the bag window's top-right corner
 
@@ -113,7 +113,7 @@ Shopping list features:
 - Clear the list
 - Shows the amount left to buy, how many you have bought, and current bag count
 - Compact AH helper panel opens beside the Auction House frame. Drag it anywhere; it docks beside the Auction House again the next time you open it
-- With [RetailAH](https://github.com/buildthehomelab/wow-mod-retail-ah), the list lives on its Buy tab instead of the helper panel: what's left to buy, prices, and purchases counted off as you make them (addon authors: `RegisterShoppingListView`)
+- With [RetailAH](https://github.com/EvilTactician/wow-mod-retail-ah), the list lives on its Buy tab instead of the helper panel: what's left to buy, prices, and purchases counted off as you make them (addon authors: `RegisterShoppingListView`)
 
 Buying an item on the list takes it off the list. Each buyout the server accepts subtracts that stack from the amount left and adds it to the bought count. When the amount left reaches zero, the item is removed and the total bought is printed to chat. This works for buyouts from the default Auction House UI and from Auctionator. Plain bids are not counted, since you only get the item if you win the auction later.
 
