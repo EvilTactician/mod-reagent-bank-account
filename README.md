@@ -13,7 +13,17 @@
 
 This module adds a server-backed reagent bank for trade goods, gems, and crafting materials. The addon provides the full player-facing interface: browsing stored reagents, depositing, withdrawing, profession prep, and Auction House shopping-list support.
 
-<img width="1273" height="1097" alt="Reagent1" src="https://github.com/user-attachments/assets/803a5f8d-50e2-495e-9169-692e12ff9c69" />
+## Screenshots
+
+<img width="1117" height="915" alt="image" src="https://github.com/user-attachments/assets/20920b76-8127-4a69-85bd-f5255e167390" />
+
+<details>
+<summary>Click for more Screenshots</summary>
+   <img width="1111" height="905" alt="image" src="https://github.com/user-attachments/assets/bf3ece65-12c7-4111-9b3d-8830fd959c9a" />
+   <img width="1120" height="919" alt="image" src="https://github.com/user-attachments/assets/64a943ce-069b-4dc6-a2de-0a54cca6b001" />
+   <img width="1116" height="915" alt="image" src="https://github.com/user-attachments/assets/283058b4-a4b8-4058-b4a5-9eaa2f1d7601" />
+   <img width="994" height="912" alt="image" src="https://github.com/user-attachments/assets/0f9a3742-0de9-433c-9fc4-19c50313ac56" />
+</details>
 
 ---
 
