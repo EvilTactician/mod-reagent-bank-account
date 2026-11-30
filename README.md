@@ -22,7 +22,7 @@ This module adds a server-backed reagent bank for trade goods, gems, and craftin
    <img width="1111" height="905" alt="image" src="https://github.com/user-attachments/assets/bf3ece65-12c7-4111-9b3d-8830fd959c9a" />
    <img width="1120" height="919" alt="image" src="https://github.com/user-attachments/assets/64a943ce-069b-4dc6-a2de-0a54cca6b001" />
    <img width="1116" height="915" alt="image" src="https://github.com/user-attachments/assets/283058b4-a4b8-4058-b4a5-9eaa2f1d7601" />
-   <img width="994" height="912" alt="image" src="https://github.com/user-attachments/assets/0f9a3742-0de9-433c-9fc4-19c50313ac56" />
+   <img width="1001" height="886" alt="image" src="https://github.com/user-attachments/assets/c38deefa-eede-4cd8-9054-51d695b7dd83" />
 </details>
 
 ---
