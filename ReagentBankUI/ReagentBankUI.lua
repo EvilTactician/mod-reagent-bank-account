@@ -86,7 +86,8 @@ local AUTO_DEPOSIT_TICKER_DEFAULT_SECONDS = 300
 local AUTO_DEPOSIT_TICKER_MIN_SECONDS = 30
 local AUTO_DEPOSIT_TICKER_MAX_SECONDS = 3600
 local AUTO_DEPOSIT_TICKER_RETRY_DELAY = 10
-local GUILD_HOUSE_ZONE = "GM Island"
+-- mod-guildhouse's guild house is on GM Island; its client patch names the zone Guild Island
+local GUILD_HOUSE_ZONES = { ["Guild Island"] = true, ["GM Island"] = true }
 local TRANSACTION_MAX_PAIRS_PER_COMMAND = 10
 local TRANSACTION_CHAT_ITEM_LIMIT = 6
 local TRADE_SKILL_PREPARE_COUNT_MIN = 1
@@ -1436,7 +1437,7 @@ function RB:RunAutoDepositTicker(now)
 
     -- At the guild house (mod-guildhouse, on GM Island) the guild garden wants seeds and
     -- garden goods in the bags, so the timer waits until the player leaves.
-    if GetRealZoneText and GetRealZoneText() == GUILD_HOUSE_ZONE then
+    if GetRealZoneText and GUILD_HOUSE_ZONES[GetRealZoneText() or ""] then
         self.nextAutoDepositTickerAt = now + AUTO_DEPOSIT_TICKER_RETRY_DELAY
         return
     end
@@ -6274,7 +6275,9 @@ function RB:CreateFrame()
     f.depositExclusions:SetScript("OnLeave", HideTooltip)
 
     f.catDeposit = self:CreateButton(f, CATEGORY_ACTION_BUTTON_WIDTH, CATEGORY_BUTTON_HEIGHT, "Deposit Category")
-    f.catDeposit:SetPoint("LEFT", f.back, "RIGHT", CATEGORY_BUTTON_GAP, 0)
+    -- Placed on the window itself, beside the row's first button, rather than hung off the
+    -- Categories button: that one is hidden on a category's page.
+    f.catDeposit:SetPoint("TOPLEFT", CATEGORY_BUTTON_ROW_X + CATEGORY_BACK_BUTTON_WIDTH + CATEGORY_BUTTON_GAP, CATEGORY_BUTTON_ROW_Y)
     f.catDeposit:SetScript("OnClick", function()
         RB:DepositCategory()
     end)

@@ -1,10 +1,10 @@
-# Reagent Bank Account 2.13.3
+# Reagent Bank Account 2.13.4
 
 <div align="center">
 
 ![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
-[![Version](https://img.shields.io/badge/Version-2.13.3-green)](https://github.com/EvilTactician/mod-reagent-bank-account)
+[![Version](https://img.shields.io/badge/Version-2.13.4-green)](https://github.com/EvilTactician/mod-reagent-bank-account)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 **A reagent bank system for AzerothCore with a required WotLK 3.3.5a UI addon.**
@@ -44,7 +44,7 @@ This module adds a server-backed reagent bank for trade goods, gems, and craftin
 - Reverse last deposit/withdraw transaction
 - Sort categories and items by several modes
 - Movable, scalable addon window built from the default Blizzard UI, reskinned in DragonUI's retail look when [DragonUI](https://github.com/EvilTactician/wow-addon-DragonUI) is installed
-- Periodic auto-deposit timer (default every 300 seconds; paused while a profession window is open, and at the guild house on GM Island so the guild garden's seeds and goods stay in your bags)
+- Periodic auto-deposit timer (default every 300 seconds; paused while a profession window is open, and at the guild house (Guild Island) so the guild garden's seeds and goods stay in your bags)
 - Launcher button in the backpack header (DragonUI combined bags, DragonUI backpack sort row, the stock backpack title bar, or Bagnon's title bar); with ArkInventory, AdiBags, OneBag3, Combuctor, ElvUI or Tukui bags it sits above the bag window's top-right corner
 
 ### What counts as a reagent
