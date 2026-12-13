@@ -2,7 +2,7 @@
 ## Title: Reagent Bank UI
 ## Notes: Standalone UI for the AzerothCore Reagent Bank Account module. No banker NPC required.
 ## Author: Dinkledork, EvilTactician
-## Version: 2.13.4
+## Version: 2.13.5
 ## OptionalDeps: Auctionator, DragonUI
 ## SavedVariables: ReagentBankUIDB
 

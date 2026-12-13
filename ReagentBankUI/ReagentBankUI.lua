@@ -292,6 +292,28 @@ local function ColorText(text, color)
     return "|cff" .. (color or TEXT_DIM) .. tostring(text or "") .. "|r"
 end
 
+-- GetItemInfo doesn't ask the server about an item the client hasn't seen yet; a tooltip does
+-- (that's why hovering a row fixes its name). A hidden tooltip asks for each missing item once
+-- every few seconds, and the item info refresh redraws the rows when the answers arrive.
+local ITEM_QUERY_RETRY = 5
+local itemQueryAt = {}
+local itemQueryTooltip
+
+local function RequestItemInfo(itemEntry)
+    local now = GetTime()
+    if itemQueryAt[itemEntry] and now - itemQueryAt[itemEntry] < ITEM_QUERY_RETRY then
+        return
+    end
+    itemQueryAt[itemEntry] = now
+
+    if not itemQueryTooltip then
+        itemQueryTooltip = CreateFrame("GameTooltip", "ReagentBankUIItemQueryTooltip", UIParent, "GameTooltipTemplate")
+    end
+    itemQueryTooltip:SetOwner(UIParent, "ANCHOR_NONE")
+    itemQueryTooltip:SetHyperlink("item:" .. tostring(itemEntry) .. ":0:0:0:0:0:0:0")
+    itemQueryTooltip:Hide()
+end
+
 local function GetItemDisplay(itemEntry)
     itemEntry = tonumber(itemEntry)
     if not itemEntry then
@@ -300,6 +322,10 @@ local function GetItemDisplay(itemEntry)
 
     local name, link, quality, itemLevel, minLevel, itemType, itemSubType, stackCount, equipLoc, icon = GetItemInfo(itemEntry)
     local missingInfo = name == nil or link == nil
+
+    if missingInfo then
+        RequestItemInfo(itemEntry)
+    end
 
     if not icon then
         icon = GetItemIcon(itemEntry)
