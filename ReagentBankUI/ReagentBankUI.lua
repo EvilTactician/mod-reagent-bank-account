@@ -30,6 +30,7 @@ local CATEGORY_ORDER = {
     { id = 13, name = "Nether Material",   sample = 23572 },
     { id = 14, name = "Armor Vellum",      sample = 38682 },
     { id = 15, name = "Weapon Vellum",     sample = 39349 },
+    { id = 16, name = "Gardening",         sample = 952100 },
 }
 
 local CATEGORY_BY_ID = {}
@@ -85,6 +86,7 @@ local AUTO_DEPOSIT_TICKER_DEFAULT_SECONDS = 300
 local AUTO_DEPOSIT_TICKER_MIN_SECONDS = 30
 local AUTO_DEPOSIT_TICKER_MAX_SECONDS = 3600
 local AUTO_DEPOSIT_TICKER_RETRY_DELAY = 10
+local GUILD_HOUSE_ZONE = "GM Island"
 local TRANSACTION_MAX_PAIRS_PER_COMMAND = 10
 local TRANSACTION_CHAT_ITEM_LIMIT = 6
 local TRADE_SKILL_PREPARE_COUNT_MIN = 1
@@ -1428,6 +1430,13 @@ function RB:RunAutoDepositTicker(now)
 
     if self:IsProfessionWindowOpen() then
         self.autoDepositPausedForProfession = true
+        self.nextAutoDepositTickerAt = now + AUTO_DEPOSIT_TICKER_RETRY_DELAY
+        return
+    end
+
+    -- At the guild house (mod-guildhouse, on GM Island) the guild garden wants seeds and
+    -- garden goods in the bags, so the timer waits until the player leaves.
+    if GetRealZoneText and GetRealZoneText() == GUILD_HOUSE_ZONE then
         self.nextAutoDepositTickerAt = now + AUTO_DEPOSIT_TICKER_RETRY_DELAY
         return
     end

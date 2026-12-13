@@ -1,10 +1,10 @@
-# Reagent Bank Account 2.13.2
+# Reagent Bank Account 2.13.3
 
 <div align="center">
 
 ![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
-[![Version](https://img.shields.io/badge/Version-2.13.2-green)](https://github.com/EvilTactician/mod-reagent-bank-account)
+[![Version](https://img.shields.io/badge/Version-2.13.3-green)](https://github.com/EvilTactician/mod-reagent-bank-account)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 **A reagent bank system for AzerothCore with a required WotLK 3.3.5a UI addon.**
@@ -44,7 +44,7 @@ This module adds a server-backed reagent bank for trade goods, gems, and craftin
 - Reverse last deposit/withdraw transaction
 - Sort categories and items by several modes
 - Movable, scalable addon window built from the default Blizzard UI, reskinned in DragonUI's retail look when [DragonUI](https://github.com/EvilTactician/wow-addon-DragonUI) is installed
-- Periodic auto-deposit timer (default every 300 seconds; paused while a profession window is open)
+- Periodic auto-deposit timer (default every 300 seconds; paused while a profession window is open, and at the guild house on GM Island so the guild garden's seeds and goods stay in your bags)
 - Launcher button in the backpack header (DragonUI combined bags, DragonUI backpack sort row, the stock backpack title bar, or Bagnon's title bar); with ArkInventory, AdiBags, OneBag3, Combuctor, ElvUI or Tukui bags it sits above the bag window's top-right corner
 
 ### What counts as a reagent
@@ -53,6 +53,7 @@ This module adds a server-backed reagent bank for trade goods, gems, and craftin
 - Quest- and Misc-class items that a profession recipe uses, such as Black Diamond, Shoveltusk Meat and Tough Ram Meat. Each one is filed under the category of the profession that uses it most (cooking items go under Meat). You don't need to know the recipe. Potions, food and other consumables stay in your bags even when a recipe uses them
 - Anything that stacks and comes from skinning loot, whatever its item class (Shadowcat Hide, Thick Wolfhide, Frostsaber Leather). Herb-, ore- and engineer-gathered creature loot goes under Herb, Metal & Stone and Parts; everything else goes under Leather. Left out: food, grey vendor trash, soulbound or quest-bound items (the bank is account-wide), and objectives of one-time quests. Repeatable turn-ins such as Unidentified Plant Parts are bankable
 - Anything listed in the world table `mod_reagent_bank_account_deposit_inclusions_zz_custom` (`item_entry`, `item_subclass` = bank category). It ships with Dark Iron Residue and Ironfeather
+- [mod-guild-garden](https://github.com/EvilTactician/mod-guild-garden)'s seeds, Garden Sap, Compost, Mulches and Sprinklers, in their own **Gardening** category (listed in the inclusions table; the table's category wins for any item it lists)
 - Items listed in `mod_reagent_bank_account_deposit_exclusions_zz_custom` are never deposited
 - Soulbound and quest-bound items stay in your bags, since the bank can be shared between characters, unless the inclusions table lists them (the archaeology keystones are soulbound). Conjured and timed items always stay in your bags
 - Archaeology keystones: the deposit inclusions list all seven mod-archaeology keystones under Other Trade Goods (apply the updated SQL and restart to reload inclusions). ArchaeologyUI has a Bank slot for exact-quantity withdrawals into bags through the existing server command
@@ -126,6 +127,15 @@ When [Auctionator](https://github.com/buildthehomelab/wow-addon-Auctionator) is 
 - On Auctionator 3.x, the **Shopping Lists** options page is fixed so its list box no longer stretches over the Delete, Edit and Rename buttons, and the shopping list Edit window can be dragged and has a close button
 
 ---
+
+## For other modules
+
+`src/ReagentBankApi.h` lets another module read and use the bank on the server, following its own rules (account-wide or per character, shared banks, Self-Found characters). Include it with `__has_include("ReagentBankApi.h")` so the module still builds without the reagent bank:
+
+- `ReagentBankApi::GetStoredAmount(player, itemEntry)`: how many of an item the player's bank holds
+- `ReagentBankApi::TakeStored(player, itemEntry, amount)`: takes up to that many out of the bank and uses them up; returns how many it took
+
+mod-guild-garden uses it to plant seeds, and to fertilise and install sprinklers, straight from the bank.
 
 ## Install
 
