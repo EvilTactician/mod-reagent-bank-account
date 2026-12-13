@@ -57,6 +57,7 @@
  */
 
 #include "ReagentBankAccount.h"
+#include "ReagentBankApi.h"
 
 #include "Bag.h"
 #include "Chat.h"
@@ -126,7 +127,10 @@ namespace ReagentBank
         uint32 SampleItem;
     };
 
-    static constexpr std::array<CategoryInfo, 15> Categories =
+    // Not an item subclass: holds mod-guild-garden's seeds and garden goods, filed here by the inclusions table
+    static constexpr uint32 CATEGORY_GARDENING = 16;
+
+    static constexpr std::array<CategoryInfo, 16> Categories =
     { {
         { ITEM_SUBCLASS_CLOTH,              "Cloth",             2589  },
         { ITEM_SUBCLASS_MEAT,               "Meat",              12208 },
@@ -142,7 +146,8 @@ namespace ReagentBank
         { ITEM_SUBCLASS_DEVICES,            "Devices",           4388  },
         { ITEM_SUBCLASS_MATERIAL,           "Nether Material",   23572 },
         { ITEM_SUBCLASS_ARMOR_ENCHANTMENT,  "Armor Vellum",      38682 },
-        { ITEM_SUBCLASS_WEAPON_ENCHANTMENT, "Weapon Vellum",     39349 }
+        { ITEM_SUBCLASS_WEAPON_ENCHANTMENT, "Weapon Vellum",     39349 },
+        { CATEGORY_GARDENING,               "Gardening",         952100 }
     } };
 
     struct StoredItem
@@ -1164,6 +1169,17 @@ namespace ReagentBank
             return false;
 
         itemEntry = proto->ItemId;
+
+        // The inclusions table picks the category for anything it lists, Trade Goods included
+        if (g_reagentBankInclusionItems.contains(proto->ItemId))
+        {
+            auto const listed = g_reagentBankExtraItems.find(proto->ItemId);
+            if (listed != g_reagentBankExtraItems.end())
+            {
+                itemSubclass = listed->second;
+                return true;
+            }
+        }
 
         if (proto->Class == ITEM_CLASS_TRADE_GOODS || proto->Class == ITEM_CLASS_GEM)
         {
@@ -3347,6 +3363,51 @@ public:
             ReagentBank::SanitizeProtocolText(inviterName)));
     }
 };
+
+// For other modules (mod-guild-garden plants seeds straight from the bank). Both follow the
+// bank's own rules: account-wide or per character, shared banks, and Self-Found characters.
+namespace ReagentBankApi
+{
+    static bool CanUseBank(Player const* player)
+    {
+        if (!player || !g_reagentBankEnabled || !g_reagentBankStorageReady)
+            return false;
+
+#if __has_include("ChallengesApi.h")
+        if (Challenges::IsSelfFound(player->GetGUID().GetCounter()))
+            return false;
+#endif
+        return true;
+    }
+
+    uint32 GetStoredAmount(Player const* player, uint32 itemEntry)
+    {
+        if (!CanUseBank(player))
+            return 0;
+
+        ReagentBank::StoredItem stored;
+        return ReagentBank::LoadStoredItem(player, itemEntry, stored) ? stored.Amount : 0;
+    }
+
+    uint32 TakeStored(Player* player, uint32 itemEntry, uint32 amount)
+    {
+        if (!amount || !CanUseBank(player))
+            return 0;
+
+        ReagentBank::StoredItem stored;
+        if (!ReagentBank::LoadStoredItem(player, itemEntry, stored))
+            return 0;
+
+        uint32 const previousAmount = stored.Amount;
+        uint32 const taken = std::min(amount, stored.Amount);
+        stored.Amount -= taken;
+
+        auto trans = CharacterDatabase.BeginTransaction();
+        ReagentBank::AppendStoredItemChange(trans, player, stored, previousAmount);
+        ReagentBank::CommitStoredItemChanges(player, trans);
+        return taken;
+    }
+}
 
 void AddSC_mod_reagent_bank_account()
 {

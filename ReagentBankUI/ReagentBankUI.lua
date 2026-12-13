@@ -30,6 +30,7 @@ local CATEGORY_ORDER = {
     { id = 13, name = "Nether Material",   sample = 23572 },
     { id = 14, name = "Armor Vellum",      sample = 38682 },
     { id = 15, name = "Weapon Vellum",     sample = 39349 },
+    { id = 16, name = "Gardening",         sample = 952100 },
 }
 
 local CATEGORY_BY_ID = {}
@@ -85,6 +86,8 @@ local AUTO_DEPOSIT_TICKER_DEFAULT_SECONDS = 300
 local AUTO_DEPOSIT_TICKER_MIN_SECONDS = 30
 local AUTO_DEPOSIT_TICKER_MAX_SECONDS = 3600
 local AUTO_DEPOSIT_TICKER_RETRY_DELAY = 10
+-- mod-guildhouse's guild house is on GM Island; its client patch names the zone Guild Island
+local GUILD_HOUSE_ZONES = { ["Guild Island"] = true, ["GM Island"] = true }
 local TRANSACTION_MAX_PAIRS_PER_COMMAND = 10
 local TRANSACTION_CHAT_ITEM_LIMIT = 6
 local TRADE_SKILL_PREPARE_COUNT_MIN = 1
@@ -289,6 +292,28 @@ local function ColorText(text, color)
     return "|cff" .. (color or TEXT_DIM) .. tostring(text or "") .. "|r"
 end
 
+-- GetItemInfo doesn't ask the server about an item the client hasn't seen yet; a tooltip does
+-- (that's why hovering a row fixes its name). A hidden tooltip asks for each missing item once
+-- every few seconds, and the item info refresh redraws the rows when the answers arrive.
+local ITEM_QUERY_RETRY = 5
+local itemQueryAt = {}
+local itemQueryTooltip
+
+local function RequestItemInfo(itemEntry)
+    local now = GetTime()
+    if itemQueryAt[itemEntry] and now - itemQueryAt[itemEntry] < ITEM_QUERY_RETRY then
+        return
+    end
+    itemQueryAt[itemEntry] = now
+
+    if not itemQueryTooltip then
+        itemQueryTooltip = CreateFrame("GameTooltip", "ReagentBankUIItemQueryTooltip", UIParent, "GameTooltipTemplate")
+    end
+    itemQueryTooltip:SetOwner(UIParent, "ANCHOR_NONE")
+    itemQueryTooltip:SetHyperlink("item:" .. tostring(itemEntry) .. ":0:0:0:0:0:0:0")
+    itemQueryTooltip:Hide()
+end
+
 local function GetItemDisplay(itemEntry)
     itemEntry = tonumber(itemEntry)
     if not itemEntry then
@@ -297,6 +322,10 @@ local function GetItemDisplay(itemEntry)
 
     local name, link, quality, itemLevel, minLevel, itemType, itemSubType, stackCount, equipLoc, icon = GetItemInfo(itemEntry)
     local missingInfo = name == nil or link == nil
+
+    if missingInfo then
+        RequestItemInfo(itemEntry)
+    end
 
     if not icon then
         icon = GetItemIcon(itemEntry)
@@ -1428,6 +1457,13 @@ function RB:RunAutoDepositTicker(now)
 
     if self:IsProfessionWindowOpen() then
         self.autoDepositPausedForProfession = true
+        self.nextAutoDepositTickerAt = now + AUTO_DEPOSIT_TICKER_RETRY_DELAY
+        return
+    end
+
+    -- At the guild house (mod-guildhouse, on GM Island) the guild garden wants seeds and
+    -- garden goods in the bags, so the timer waits until the player leaves.
+    if GetRealZoneText and GUILD_HOUSE_ZONES[GetRealZoneText() or ""] then
         self.nextAutoDepositTickerAt = now + AUTO_DEPOSIT_TICKER_RETRY_DELAY
         return
     end
@@ -6265,7 +6301,9 @@ function RB:CreateFrame()
     f.depositExclusions:SetScript("OnLeave", HideTooltip)
 
     f.catDeposit = self:CreateButton(f, CATEGORY_ACTION_BUTTON_WIDTH, CATEGORY_BUTTON_HEIGHT, "Deposit Category")
-    f.catDeposit:SetPoint("LEFT", f.back, "RIGHT", CATEGORY_BUTTON_GAP, 0)
+    -- Placed on the window itself, beside the row's first button, rather than hung off the
+    -- Categories button: that one is hidden on a category's page.
+    f.catDeposit:SetPoint("TOPLEFT", CATEGORY_BUTTON_ROW_X + CATEGORY_BACK_BUTTON_WIDTH + CATEGORY_BUTTON_GAP, CATEGORY_BUTTON_ROW_Y)
     f.catDeposit:SetScript("OnClick", function()
         RB:DepositCategory()
     end)
