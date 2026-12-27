@@ -837,16 +837,6 @@ function RB:OpenWindow()
     self.frame:Show()
 end
 
--- Temporary, for finding what asks for the window by itself: /rbank why
-function RB:LogWindow(text)
-    self.windowLog = self.windowLog or {}
-    table.insert(self.windowLog, date("%H:%M:%S") .. " " .. text .. " (last sent: " .. tostring(self.lastCommand)
-        .. ", " .. string.format("%.1f", GetTime() - (self.lastCommandAt or GetTime())) .. "s before)")
-    while #self.windowLog > 15 do
-        table.remove(self.windowLog, 1)
-    end
-end
-
 function RB:EnsureOnUpdate()
     self:SetScript("OnUpdate", function(frame, elapsed)
         frame:OnUpdate(elapsed)
@@ -1077,8 +1067,6 @@ function RB:SendServerCommand(command, transactionContext)
         )
     end
 
-    self.lastCommand = command
-    self.lastCommandAt = GetTime()
     SendChatMessage(COMMAND_PREFIX .. " " .. command, "SAY")
 end
 
@@ -6177,15 +6165,6 @@ function RB:CreateFrame()
         end
     end)
 
-    f:SetScript("OnShow", function()
-        local stack = debugstack and debugstack(2, 6, 0) or ""
-        local calls = {}
-        for file, line in string.gmatch(stack, "([%w_]+%.lua):(%d+)") do
-            table.insert(calls, file .. ":" .. line)
-        end
-        RB:LogWindow("OPENED by " .. table.concat(calls, " < "))
-    end)
-
     self:MakeBackdrop(f)
 
     f.header = CreateFrame("Frame", nil, f)
@@ -7629,7 +7608,6 @@ function RB:HandleError(errText)
     self:ClearBusy(errText, 1.00, 0.35, 0.35)
 
     if not self:IsWindowShown() then
-        self:LogWindow("stayed closed, error: " .. errText)
         -- The same error again and again is said once.
         if self.lastClosedError ~= errText or GetTime() - self.lastClosedErrorAt > 60 then
             self.lastClosedError = errText
@@ -7990,7 +7968,6 @@ function RB:HandleProtocol(message)
             end
 
             if not self:IsWindowShown() then
-                self:LogWindow("stayed closed, home screen reply")
                 return true
             end
 
@@ -8023,7 +8000,6 @@ function RB:HandleProtocol(message)
             end
 
             if not self:IsWindowShown() then
-                self:LogWindow("stayed closed, category reply")
                 return true
             end
 
@@ -8281,14 +8257,6 @@ SlashCmdList["REAGENTBANKUI"] = function(msg)
 
         RB:UpdateReagentBankOverlays()
         PrintAddon("auto-deposit leftovers on profession close " .. (ReagentBankUIDB.autoDepositLeftovers and "enabled." or "disabled."))
-        return
-    end
-
-    if command == "why" then
-        PrintAddon("what opened the window, or tried to:")
-        for _, line in ipairs(RB.windowLog or {}) do
-            DEFAULT_CHAT_FRAME:AddMessage("  " .. line)
-        end
         return
     end
 
