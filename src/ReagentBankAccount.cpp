@@ -1319,6 +1319,45 @@ namespace ReagentBank
         totalAmount = (*result)[1].Get<uint64>();
     }
 
+    struct CategoryTotals
+    {
+        uint32 TypeCount = 0;
+        uint64 TotalAmount = 0;
+    };
+
+    // One query for all categories: the world thread waits for each one, and the home screen
+    // is sent after every Deposit All, auto-deposit included. Categories with nothing stored
+    // are missing from the result.
+    static std::map<uint32, CategoryTotals> QueryAllCategoryTotals(Player const* player)
+    {
+        std::map<uint32, CategoryTotals> totals;
+
+        uint32 accountKey = 0;
+        uint32 guidKey = 0;
+        GetStorageKeys(player, accountKey, guidKey);
+
+        QueryResult result = CharacterDatabase.Query(
+            "SELECT item_subclass, COUNT(*), COALESCE(SUM(amount), 0) "
+            "FROM mod_reagent_bank_account "
+            "WHERE account_id = {} AND guid = {} "
+            "GROUP BY item_subclass",
+            accountKey, guidKey);
+
+        if (!result)
+            return totals;
+
+        do
+        {
+            uint64 const rawTypeCount = (*result)[1].Get<uint64>();
+
+            CategoryTotals& category = totals[(*result)[0].Get<uint32>()];
+            category.TypeCount = rawTypeCount > std::numeric_limits<uint32>::max() ? std::numeric_limits<uint32>::max() : uint32(rawTypeCount);
+            category.TotalAmount = (*result)[2].Get<uint64>();
+        } while (result->NextRow());
+
+        return totals;
+    }
+
     static void SendRoot(ChatHandler* handler, Player const* player)
     {
         if (!handler || !player)
@@ -1327,18 +1366,18 @@ namespace ReagentBank
         SendProtocol(handler, Acore::StringFormat("RBANK:BEGIN:ROOT:{}", g_accountWideReagentBank ? 1 : 0));
         SendProtocol(handler, Acore::StringFormat("RBANK:SHARE:FEATURE:{}", g_reagentBankSharingEnabled ? 1 : 0));
 
+        std::map<uint32, CategoryTotals> totals = QueryAllCategoryTotals(player);
+
         for (CategoryInfo const& category : Categories)
         {
-            uint32 typeCount = 0;
-            uint64 totalAmount = 0;
-            QueryCategoryTotals(player, category.SubClass, typeCount, totalAmount);
+            CategoryTotals const& stored = totals[category.SubClass];
 
             SendProtocol(handler, Acore::StringFormat(
                 "RBANK:CAT:{}:{}:{}:{}",
                 category.SubClass,
                 category.SampleItem,
-                typeCount,
-                totalAmount));
+                stored.TypeCount,
+                stored.TotalAmount));
         }
 
         SendProtocol(handler, "RBANK:END:ROOT");
