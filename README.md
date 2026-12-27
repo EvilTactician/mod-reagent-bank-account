@@ -1,10 +1,10 @@
-# Reagent Bank Account 2.13.9
+# Reagent Bank Account 2.13.10
 
 <div align="center">
 
 ![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
-[![Version](https://img.shields.io/badge/Version-2.13.9-green)](https://github.com/EvilTactician/mod-reagent-bank-account)
+[![Version](https://img.shields.io/badge/Version-2.13.10-green)](https://github.com/EvilTactician/mod-reagent-bank-account)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 **A reagent bank system for AzerothCore with a required WotLK 3.3.5a UI addon.**
@@ -157,6 +157,8 @@ mod-guild-garden uses it to plant seeds, and to fertilise and install sprinklers
 Copy the `ReagentBankUI` folder into the client's `Interface/AddOns/` folder (`Interface/AddOns/ReagentBankUI/ReagentBankUI.toc`). The addon is required: the module has no banker NPC.
 
 ## Configuration
+
+The addon sends its commands over AzerothCore's addon channel (`AddonChannel = 1` in `worldserver.conf`, the default), so addons that queue chat messages, such as MultiBot and PlayerbotManager, don't hold them up. If the server doesn't answer there, it uses chat.
 
 Options in `mod_reagent_bank_account.conf`:
 

@@ -13,6 +13,12 @@ _G.BINDING_NAME_REAGENTBANKUI_AUTO_DEPOSIT_APPLY = "Periodic auto-deposit: Apply
 _G.BINDING_NAME_REAGENTBANKUI_AUTO_DEPOSIT_OFF = "Periodic auto-deposit: Off"
 
 local COMMAND_PREFIX = ".rbank"
+-- AzerothCore's own channel for addon commands: "p" pings it, "i" runs a command, each with
+-- four characters the replies repeat ("a" = heard, "m" = a line of output).
+local ADDON_CHANNEL_PREFIX = "AzerothCore"
+local ADDON_CHANNEL_MAX_LENGTH = 230
+local ADDON_CHANNEL_PING_TIMEOUT = 3.0
+local ADDON_CHANNEL_PING_RETRY = 60.0
 
 local CATEGORY_ORDER = {
     { id = 5,  name = "Cloth",             sample = 2589  },
@@ -835,6 +841,17 @@ end
 function RB:OpenWindow()
     self:CreateFrame()
     self.frame:Show()
+
+    -- Never drawn yet: without a layout every page's buttons would show at once.
+    if not self.currentView then
+        if self.categories then
+            self:RenderRoot(true)
+        else
+            self:SetCommonVisibility("root")
+            self:ClearRows()
+            self.frame.modeText:SetText("Loading...")
+        end
+    end
 end
 
 function RB:EnsureOnUpdate()
@@ -972,6 +989,10 @@ function RB:OnUpdate(elapsed)
 
     self:RunAutoDepositTicker(now)
 
+    if self.heldCommands and now - self.addonChannelPingAt >= ADDON_CHANNEL_PING_TIMEOUT then
+        self:FlushHeldCommands()
+    end
+
     if self.pendingTradeSkillBagRefreshAt and now >= self.pendingTradeSkillBagRefreshAt then
         self.pendingTradeSkillBagRefreshAt = nil
         self:UpdateReagentBankOverlays()
@@ -1004,7 +1025,7 @@ function RB:OnUpdate(elapsed)
         self:ClearBusy("No server data yet. Press Refresh to try again.", 1.00, 0.82, 0.32)
     end
 
-    if not self.pendingRefresh and not self.busyStartedAt and not self.pendingAutoDepositAt and not self.nextItemInfoRefreshAt and not self.nextAutoDepositTickerAt and not self.pendingTradeSkillBagRefreshAt and not self.pendingSearchAt then
+    if not self.pendingRefresh and not self.busyStartedAt and not self.pendingAutoDepositAt and not self.nextItemInfoRefreshAt and not self.nextAutoDepositTickerAt and not self.pendingTradeSkillBagRefreshAt and not self.pendingSearchAt and not self.heldCommands then
         self:SetScript("OnUpdate", nil)
     end
 end
@@ -1067,7 +1088,77 @@ function RB:SendServerCommand(command, transactionContext)
         )
     end
 
+    if self.addonChannelReady then
+        self:SendRawCommand(command)
+        return
+    end
+
+    -- Waiting to hear whether the server takes commands on the addon channel. Commands are held
+    -- rather than sent both ways, since a deposit or withdrawal must not run twice.
+    local now = GetTime()
+    if not self.addonChannelPingAt or now - self.addonChannelPingAt >= ADDON_CHANNEL_PING_RETRY then
+        self:PingAddonChannel()
+    end
+
+    if now - self.addonChannelPingAt < ADDON_CHANNEL_PING_TIMEOUT then
+        self.heldCommands = self.heldCommands or {}
+        table.insert(self.heldCommands, command)
+        self:EnsureOnUpdate()
+        return
+    end
+
+    self:SendRawCommand(command)
+end
+
+-- The addon channel skips the chat queues of addons that replace SendChatMessage (MultiBot,
+-- PlayerbotManager: about 5 messages a second for everything), where a command could wait
+-- behind a raid's worth of bot orders. Chat is for servers that don't answer on the channel.
+function RB:SendRawCommand(command)
+    if self.addonChannelReady and string.len(command) <= ADDON_CHANNEL_MAX_LENGTH then
+        SendAddonMessage(ADDON_CHANNEL_PREFIX, "i" .. self:NextAddonChannelTag() .. string.sub(COMMAND_PREFIX, 2) .. " " .. command, "WHISPER", UnitName("player"))
+        return
+    end
+
     SendChatMessage(COMMAND_PREFIX .. " " .. command, "SAY")
+end
+
+function RB:NextAddonChannelTag()
+    self.addonChannelSerial = ((self.addonChannelSerial or 0) % 999) + 1
+    return string.format("R%03d", self.addonChannelSerial)
+end
+
+function RB:PingAddonChannel()
+    self.addonChannelPingAt = GetTime()
+    SendAddonMessage(ADDON_CHANNEL_PREFIX, "p" .. self:NextAddonChannelTag(), "WHISPER", UnitName("player"))
+end
+
+function RB:FlushHeldCommands()
+    local held = self.heldCommands
+    self.heldCommands = nil
+
+    for _, command in ipairs(held or {}) do
+        self:SendRawCommand(command)
+    end
+end
+
+function RB:HandleAddonChannel(message, sender)
+    if sender ~= UnitName("player") then
+        return
+    end
+
+    local kind, body = string.match(message or "", "^(%a)R%d%d%d(.*)$")
+    if not kind then
+        return
+    end
+
+    if not self.addonChannelReady then
+        self.addonChannelReady = true
+        self:FlushHeldCommands()
+    end
+
+    if kind == "m" then
+        self:HandleProtocol(body)
+    end
 end
 
 function RB:CacheBankItemCount(itemEntry, amount)
@@ -5343,7 +5434,7 @@ function RB:Toggle()
         return
     end
 
-    self.frame:Show()
+    self:OpenWindow()
     self:RequestRoot()
 end
 
@@ -5855,8 +5946,7 @@ function RB:CreateBagButton()
         end
 
         if mouseButton == "RightButton" then
-            RB:CreateFrame()
-            RB.frame:Show()
+            RB:OpenWindow()
             RB:RequestRoot()
             return
         end
@@ -8120,8 +8210,7 @@ SlashCmdList["REAGENTBANKUI"] = function(msg)
     command = string.lower(command or "")
 
     if command == "" or command == "open" or command == "show" then
-        RB:CreateFrame()
-        RB.frame:Show()
+        RB:OpenWindow()
         RB:RequestRoot()
         return
     end
@@ -8332,7 +8421,13 @@ RB:SetScript("OnEvent", function(self, event, ...)
         elseif addonName == "Auctionator" then
             self:FixAuctionatorShoppingListOptions()
         end
+    elseif event == "CHAT_MSG_ADDON" then
+        local prefix, message, _, sender = ...
+        if prefix == ADDON_CHANNEL_PREFIX then
+            self:HandleAddonChannel(message, sender)
+        end
     elseif event == "PLAYER_LOGIN" then
+        self:PingAddonChannel()
         self:NormalizeShoppingList()
         self:RestartAutoDepositTicker()
         self:CreateBagButton()
@@ -8368,6 +8463,7 @@ end)
 
 RB:RegisterEvent("ADDON_LOADED")
 RB:RegisterEvent("PLAYER_LOGIN")
+RB:RegisterEvent("CHAT_MSG_ADDON")
 RB:RegisterEvent("TRADE_SKILL_SHOW")
 RB:RegisterEvent("TRADE_SKILL_UPDATE")
 RB:RegisterEvent("TRADE_SKILL_CLOSE")
