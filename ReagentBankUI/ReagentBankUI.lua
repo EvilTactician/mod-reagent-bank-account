@@ -826,6 +826,27 @@ function RB:Status(text, r, g, b)
     end
 end
 
+-- Only the player opens the window (bag button, slash command). Server replies and list
+-- changes update what it holds, and draw it only while it is already open.
+function RB:IsWindowShown()
+    return self.frame and self.frame:IsShown() and true or false
+end
+
+function RB:OpenWindow()
+    self:CreateFrame()
+    self.frame:Show()
+end
+
+-- Temporary, for finding what asks for the window by itself: /rbank why
+function RB:LogWindow(text)
+    self.windowLog = self.windowLog or {}
+    table.insert(self.windowLog, date("%H:%M:%S") .. " " .. text .. " (last sent: " .. tostring(self.lastCommand)
+        .. ", " .. string.format("%.1f", GetTime() - (self.lastCommandAt or GetTime())) .. "s before)")
+    while #self.windowLog > 15 do
+        table.remove(self.windowLog, 1)
+    end
+end
+
 function RB:EnsureOnUpdate()
     self:SetScript("OnUpdate", function(frame, elapsed)
         frame:OnUpdate(elapsed)
@@ -1056,6 +1077,8 @@ function RB:SendServerCommand(command, transactionContext)
         )
     end
 
+    self.lastCommand = command
+    self.lastCommandAt = GetTime()
     SendChatMessage(COMMAND_PREFIX .. " " .. command, "SAY")
 end
 
@@ -1657,7 +1680,7 @@ function RB:GetActiveShoppingListView()
 end
 
 function RB:RefreshShoppingListViews()
-    if self.currentView == "shopping" then
+    if self.currentView == "shopping" and self:IsWindowShown() then
         self:RenderShoppingList(true)
     else
         self:UpdateControls()
@@ -1724,7 +1747,7 @@ function RB:AddShoppingListItem(itemEntry, amount, silent)
         self:Status("Added " .. tostring(link or name or ("Item #" .. tostring(itemEntry))) .. " x" .. FormatCount(amount) .. " to AH list.", 0.45, 1.00, 0.45)
     end
 
-    if self.currentView == "shopping" then
+    if self.currentView == "shopping" and self:IsWindowShown() then
         self:RenderShoppingList(true)
     else
         self:UpdateControls()
@@ -1756,7 +1779,7 @@ function RB:AddShoppingListRows(rows, sourceLabel)
         local label = sourceLabel and (" from " .. sourceLabel) or ""
         PrintAddon("added " .. FormatCount(addedTotal) .. " reagent(s) across " .. tostring(addedTypes) .. " item type(s)" .. label .. " to the AH shopping list.")
         self:Status("Added " .. FormatCount(addedTotal) .. " reagent(s) to the AH shopping list.", 0.45, 1.00, 0.45)
-        if self.currentView == "shopping" then
+        if self.currentView == "shopping" and self:IsWindowShown() then
             self:RenderShoppingList(true)
         else
             self:UpdateControls()
@@ -1817,7 +1840,7 @@ function RB:SetShoppingListItemAmount(itemEntry, amount, silent)
         self:Status("Updated AH shopping list amount.", 0.45, 1.00, 0.45)
     end
 
-    if self.currentView == "shopping" then
+    if self.currentView == "shopping" and self:IsWindowShown() then
         self:RenderShoppingList(true)
     else
         self:UpdateControls()
@@ -6154,6 +6177,15 @@ function RB:CreateFrame()
         end
     end)
 
+    f:SetScript("OnShow", function()
+        local stack = debugstack and debugstack(2, 6, 0) or ""
+        local calls = {}
+        for file, line in string.gmatch(stack, "([%w_]+%.lua):(%d+)") do
+            table.insert(calls, file .. ":" .. line)
+        end
+        RB:LogWindow("OPENED by " .. table.concat(calls, " < "))
+    end)
+
     self:MakeBackdrop(f)
 
     f.header = CreateFrame("Frame", nil, f)
@@ -7594,9 +7626,17 @@ function RB:HandleError(errText)
     end
 
     self.mutationNeedsRefresh = nil
-    self:CreateFrame()
-    self.frame:Show()
     self:ClearBusy(errText, 1.00, 0.35, 0.35)
+
+    if not self:IsWindowShown() then
+        self:LogWindow("stayed closed, error: " .. errText)
+        -- The same error again and again is said once.
+        if self.lastClosedError ~= errText or GetTime() - self.lastClosedErrorAt > 60 then
+            self.lastClosedError = errText
+            self.lastClosedErrorAt = GetTime()
+            PrintAddon(errText)
+        end
+    end
 end
 
 function RB:HandleProtocol(message)
@@ -7668,7 +7708,11 @@ function RB:HandleProtocol(message)
                 preview.scope = tostring(parts[4] or preview.scope or "all")
                 preview.categoryId = tonumber(parts[5]) or preview.categoryId or 0
                 preview.total = tonumber(parts[6]) or preview.total or 0
-                self:ShowDepositPreview(preview)
+                if self:IsWindowShown() then
+                    self:ShowDepositPreview(preview)
+                else
+                    self:ClearBusy()
+                end
             end
 
             return true
@@ -7945,6 +7989,11 @@ function RB:HandleProtocol(message)
                 return true
             end
 
+            if not self:IsWindowShown() then
+                self:LogWindow("stayed closed, home screen reply")
+                return true
+            end
+
             -- While searching, the home screen shows the results: fetch them fresh.
             if self.searchQuery and (self.currentView == "search" or self:IsSearchDetail()) then
                 self:RequestSearch(self.searchQuery)
@@ -7970,6 +8019,11 @@ function RB:HandleProtocol(message)
 
             if self:IsAutoDepositViewSuppressed() then
                 self.autoDepositSuppressViewUntil = nil
+                return true
+            end
+
+            if not self:IsWindowShown() then
+                self:LogWindow("stayed closed, category reply")
                 return true
             end
 
@@ -8102,6 +8156,7 @@ SlashCmdList["REAGENTBANKUI"] = function(msg)
     end
 
     if command == "refresh" then
+        RB:OpenWindow()
         RB:RefreshCurrentView()
         return
     end
@@ -8153,12 +8208,14 @@ SlashCmdList["REAGENTBANKUI"] = function(msg)
                 PrintAddon("category sort set to " .. CategorySortLabel(ReagentBankUIDB.categorySortMode) .. ".")
             else
                 ReagentBankUIDB.sortMode = CycleItemSortMode(ReagentBankUIDB.sortMode)
+                RB:OpenWindow()
                 RB:RequestCategory(RB.currentCategoryId, 0)
                 PrintAddon("item sort set to " .. ItemSortLabel(ReagentBankUIDB.sortMode) .. ".")
             end
         else
             ReagentBankUIDB.sortMode = NormalizeItemSortMode(lowerValue)
             if RB.currentCategoryId then
+                RB:OpenWindow()
                 RB:RequestCategory(RB.currentCategoryId, 0)
             end
             PrintAddon("item sort set to " .. ItemSortLabel(ReagentBankUIDB.sortMode) .. ".")
@@ -8227,7 +8284,18 @@ SlashCmdList["REAGENTBANKUI"] = function(msg)
         return
     end
 
+    if command == "why" then
+        PrintAddon("what opened the window, or tried to:")
+        for _, line in ipairs(RB.windowLog or {}) do
+            DEFAULT_CHAT_FRAME:AddMessage("  " .. line)
+        end
+        return
+    end
+
     if command == "undo" or command == "reverse" then
+        if RB.lastTransaction then
+            RB:OpenWindow()
+        end
         RB:ReverseLastTransaction()
         return
     end

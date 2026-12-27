@@ -126,7 +126,7 @@ function RB:HandleShareProtocol(message)
     if kind == "END" then
         local data = self.pendingShare
         self.pendingShare = nil
-        if data then
+        if data and self:IsWindowShown() then
             self:RenderSharePanel(data)
         end
         return true
