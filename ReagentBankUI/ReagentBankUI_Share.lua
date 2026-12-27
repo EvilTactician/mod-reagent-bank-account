@@ -543,7 +543,7 @@ function RB:ShowShareInviteDialog(inviterName)
     f.shareInviteDialog.msgText:SetText("|cffffd200" .. inviterName .. "|r has invited you to share their reagent bank.")
     f.shareInviteDialog:Show()
     f.shareInviteDialog:SetFrameLevel((f:GetFrameLevel() or 1) + 95)
-    f:Show()
+    self:OpenWindow()
 end
 
 function RB:HideShareInviteDialog()
