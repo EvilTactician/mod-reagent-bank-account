@@ -1,10 +1,10 @@
-# Reagent Bank Account 2.13.5
+# Reagent Bank Account 2.13.7
 
 <div align="center">
 
 ![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
-[![Version](https://img.shields.io/badge/Version-2.13.5-green)](https://github.com/EvilTactician/mod-reagent-bank-account)
+[![Version](https://img.shields.io/badge/Version-2.13.7-green)](https://github.com/EvilTactician/mod-reagent-bank-account)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 **A reagent bank system for AzerothCore with a required WotLK 3.3.5a UI addon.**
@@ -58,7 +58,7 @@ This module adds a server-backed reagent bank for trade goods, gems, and craftin
 - Soulbound and quest-bound items stay in your bags, since the bank can be shared between characters, unless the inclusions table lists them (the archaeology keystones are soulbound). Conjured and timed items always stay in your bags
 - Archaeology keystones: the deposit inclusions list all seven mod-archaeology keystones under Other Trade Goods (apply the updated SQL and restart to reload inclusions). ArchaeologyUI has a Bank slot for exact-quantity withdrawals into bags through the existing server command
 
-Deposits skip any item a quest in your log asks for, so auto-deposit cannot take quest items before you turn them in. Deposits are refused while a trade window is open, and periodic auto-deposit waits until the trade is closed.
+When a quest in your log asks for an item, deposits leave the amount it needs in your bags and only take what you have beyond that, so auto-deposit cannot take quest items before you turn them in. Quests asking for the same item add up: two that need 20 Runecloth each keep 40. Deposits are refused while a trade window is open, and periodic auto-deposit waits until the trade is closed.
 
 Class spell reagents stay with the classes that need them: if a character has learned a class spell that uses an item as a reagent (Light Feather for a mage's Slow Fall or a priest's Levitate), Deposit All, category deposits and auto-deposit leave it in the bags. Other classes, and characters who haven't learned the spell yet or have a glyph that removes the reagent, bank it as usual. Depositing the item on its own still works for everyone.
 

@@ -796,10 +796,14 @@ namespace ReagentBank
         return exclusions;
     }
 
-    // Banking an item an active quest asks for would undo the quest's progress, or leave
-    // a completed quest unable to turn in. This matters most for the periodic auto-deposit.
-    static bool IsNeededByActiveQuest(Player const* player, uint32 itemEntry)
+    // How many of each item the character's active quests ask for. Banking those would undo the
+    // quest's progress, or leave a completed quest unable to turn in, so deposits only take what
+    // the bags hold beyond them. Each quest uses up its own items at turn-in, so quests asking
+    // for the same item add up.
+    static ItemAmountMap GetQuestReservedAmounts(Player const* player)
     {
+        ItemAmountMap reserved;
+
         for (uint8 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
         {
             uint32 const questId = player->GetQuestSlotQuestId(slot);
@@ -815,11 +819,11 @@ namespace ReagentBank
                 continue;
 
             for (uint8 i = 0; i < QUEST_ITEM_OBJECTIVES_COUNT; ++i)
-                if (quest->RequiredItemId[i] == itemEntry)
-                    return true;
+                if (quest->RequiredItemId[i] && quest->RequiredItemCount[i])
+                    reserved[quest->RequiredItemId[i]] += quest->RequiredItemCount[i];
         }
 
-        return false;
+        return reserved;
     }
 
     static bool IsValidCharacterName(std::string const& name)
@@ -1315,6 +1319,45 @@ namespace ReagentBank
         totalAmount = (*result)[1].Get<uint64>();
     }
 
+    struct CategoryTotals
+    {
+        uint32 TypeCount = 0;
+        uint64 TotalAmount = 0;
+    };
+
+    // One query for all categories: the world thread waits for each one, and the home screen
+    // is sent after every Deposit All, auto-deposit included. Categories with nothing stored
+    // are missing from the result.
+    static std::map<uint32, CategoryTotals> QueryAllCategoryTotals(Player const* player)
+    {
+        std::map<uint32, CategoryTotals> totals;
+
+        uint32 accountKey = 0;
+        uint32 guidKey = 0;
+        GetStorageKeys(player, accountKey, guidKey);
+
+        QueryResult result = CharacterDatabase.Query(
+            "SELECT item_subclass, COUNT(*), COALESCE(SUM(amount), 0) "
+            "FROM mod_reagent_bank_account "
+            "WHERE account_id = {} AND guid = {} "
+            "GROUP BY item_subclass",
+            accountKey, guidKey);
+
+        if (!result)
+            return totals;
+
+        do
+        {
+            uint64 const rawTypeCount = (*result)[1].Get<uint64>();
+
+            CategoryTotals& category = totals[(*result)[0].Get<uint32>()];
+            category.TypeCount = rawTypeCount > std::numeric_limits<uint32>::max() ? std::numeric_limits<uint32>::max() : uint32(rawTypeCount);
+            category.TotalAmount = (*result)[2].Get<uint64>();
+        } while (result->NextRow());
+
+        return totals;
+    }
+
     static void SendRoot(ChatHandler* handler, Player const* player)
     {
         if (!handler || !player)
@@ -1323,18 +1366,18 @@ namespace ReagentBank
         SendProtocol(handler, Acore::StringFormat("RBANK:BEGIN:ROOT:{}", g_accountWideReagentBank ? 1 : 0));
         SendProtocol(handler, Acore::StringFormat("RBANK:SHARE:FEATURE:{}", g_reagentBankSharingEnabled ? 1 : 0));
 
+        std::map<uint32, CategoryTotals> totals = QueryAllCategoryTotals(player);
+
         for (CategoryInfo const& category : Categories)
         {
-            uint32 typeCount = 0;
-            uint64 totalAmount = 0;
-            QueryCategoryTotals(player, category.SubClass, typeCount, totalAmount);
+            CategoryTotals const& stored = totals[category.SubClass];
 
             SendProtocol(handler, Acore::StringFormat(
                 "RBANK:CAT:{}:{}:{}:{}",
                 category.SubClass,
                 category.SampleItem,
-                typeCount,
-                totalAmount));
+                stored.TypeCount,
+                stored.TotalAmount));
         }
 
         SendProtocol(handler, "RBANK:END:ROOT");
@@ -1434,6 +1477,68 @@ namespace ReagentBank
         SendProtocol(handler, "RBANK:END:CATEGORY");
     }
 
+    // Calls fn for each stack of itemEntry in the backpack and equipped bags (never the bank,
+    // keyring or equipment) that is not in a trade window, until fn returns false.
+    template <typename Fn>
+    static void ForEachBagStack(Player* player, uint32 itemEntry, Fn&& fn)
+    {
+        auto const visit = [&](uint8 bagSlot, uint8 slot)
+            {
+                Item* item = player->GetItemByPos(bagSlot, slot);
+                return !item || item->GetEntry() != itemEntry || item->IsInTrade() || fn(item);
+            };
+
+        for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
+            if (!visit(INVENTORY_SLOT_BAG_0, slot))
+                return;
+
+        for (uint8 bagSlot = INVENTORY_SLOT_BAG_START; bagSlot < INVENTORY_SLOT_BAG_END; ++bagSlot)
+            if (Bag* bag = player->GetBagByPos(bagSlot))
+                for (uint32 slot = 0; slot < bag->GetBagSize(); ++slot)
+                    if (!visit(bagSlot, uint8(slot)))
+                        return;
+    }
+
+    // How many each bag stack of the reserved items may give up, leaving the reserved amount in
+    // the bags. The smallest stacks go first, so what stays takes up as few slots as possible.
+    static std::map<ObjectGuid, uint32> GetQuestSurplusByStack(Player* player, ItemAmountMap const& reserved)
+    {
+        std::map<ObjectGuid, uint32> surplusByStack;
+
+        for (std::pair<uint32 const, uint32> const& pair : reserved)
+        {
+            std::vector<Item*> stacks;
+            uint32 availableInBags = 0;
+            ForEachBagStack(player, pair.first, [&](Item* item)
+                {
+                    stacks.push_back(item);
+                    availableInBags += item->GetCount();
+                    return true;
+                });
+
+            if (availableInBags <= pair.second)
+                continue;
+
+            std::stable_sort(stacks.begin(), stacks.end(), [](Item const* left, Item const* right)
+                {
+                    return left->GetCount() < right->GetCount();
+                });
+
+            uint32 surplus = availableInBags - pair.second;
+            for (Item const* item : stacks)
+            {
+                uint32 const amount = std::min<uint32>(surplus, item->GetCount());
+                if (!amount)
+                    break;
+
+                surplusByStack[item->GetGUID()] = amount;
+                surplus -= amount;
+            }
+        }
+
+        return surplusByStack;
+    }
+
     // What a bag sweep ("deposit all", "deposit category", "deposit exclusions" and their
     // previews) may take. ExclusionsOnly takes just the character's own exclusions, and
     // only those the bank would accept anyway.
@@ -1443,9 +1548,11 @@ namespace ReagentBank
         bool ExclusionsOnly = false;
         std::unordered_set<uint32> PersonalExclusions;
         std::unordered_set<uint32> ClassSpellReagents;
+        ItemAmountMap QuestReserved;
+        std::map<ObjectGuid, uint32> QuestSurplusByStack;
     };
 
-    static DepositRules MakeDepositRules(Player const* player, uint32 onlyCategory, bool exclusionsOnly)
+    static DepositRules MakeDepositRules(Player* player, uint32 onlyCategory, bool exclusionsOnly)
     {
         DepositRules rules;
         rules.OnlyCategory = onlyCategory;
@@ -1453,12 +1560,14 @@ namespace ReagentBank
         rules.PersonalExclusions = LoadPersonalExclusions(player);
         if (!exclusionsOnly)
             rules.ClassSpellReagents = GetClassSpellReagents(player);
+        rules.QuestReserved = GetQuestReservedAmounts(player);
+        rules.QuestSurplusByStack = GetQuestSurplusByStack(player, rules.QuestReserved);
         return rules;
     }
 
-    static bool IsSkippedByDepositRules(Player const* player, uint32 itemEntry, uint32 itemSubclass, DepositRules const& rules)
+    static bool IsSkippedByDepositRules(uint32 itemEntry, uint32 itemSubclass, DepositRules const& rules)
     {
-        if (IsDepositExcluded(itemEntry) || IsNeededByActiveQuest(player, itemEntry))
+        if (IsDepositExcluded(itemEntry))
             return true;
 
         if (rules.OnlyCategory && itemSubclass != rules.OnlyCategory)
@@ -1469,6 +1578,16 @@ namespace ReagentBank
             return !personallyExcluded;
 
         return personallyExcluded || rules.ClassSpellReagents.contains(itemEntry);
+    }
+
+    // The whole stack, or only its surplus when an active quest asks for the item
+    static uint32 GetDepositableCount(Item const* item, DepositRules const& rules)
+    {
+        if (!rules.QuestReserved.contains(item->GetEntry()))
+            return item->GetCount();
+
+        auto const surplus = rules.QuestSurplusByStack.find(item->GetGUID());
+        return surplus != rules.QuestSurplusByStack.end() ? surplus->second : 0;
     }
 
     static uint32 DepositFromSlot(Player* player, uint8 bagSlot, uint8 itemSlot, DepositRules const& rules, std::map<uint32, StoredItem>& storedItems, ItemAmountMap& deposited, bool& overflowed)
@@ -1483,10 +1602,10 @@ namespace ReagentBank
         if (!IsStorableReagent(item->GetTemplate(), itemEntry, itemSubclass))
             return 0;
 
-        if (IsSkippedByDepositRules(player, itemEntry, itemSubclass, rules))
+        if (IsSkippedByDepositRules(itemEntry, itemSubclass, rules))
             return 0;
 
-        uint32 const count = item->GetCount();
+        uint32 const count = GetDepositableCount(item, rules);
         if (!count)
             return 0;
 
@@ -1505,7 +1624,8 @@ namespace ReagentBank
 
         stored.Amount = updatedStoredAmount;
 
-        player->DestroyItem(bagSlot, itemSlot, true);
+        uint32 remaining = count;
+        player->DestroyItemCount(item, remaining, true);
         return count;
     }
 
@@ -1586,10 +1706,10 @@ namespace ReagentBank
         if (!IsStorableReagent(item->GetTemplate(), itemEntry, itemSubclass))
             return 0;
 
-        if (IsSkippedByDepositRules(player, itemEntry, itemSubclass, rules))
+        if (IsSkippedByDepositRules(itemEntry, itemSubclass, rules))
             return 0;
 
-        uint32 const count = item->GetCount();
+        uint32 const count = GetDepositableCount(item, rules);
         if (!count)
             return 0;
 
@@ -1662,28 +1782,6 @@ namespace ReagentBank
         return totalPreviewed;
     }
 
-    // Calls fn for each stack of itemEntry in the backpack and equipped bags (never the bank,
-    // keyring or equipment) that is not in a trade window, until fn returns false.
-    template <typename Fn>
-    static void ForEachBagStack(Player* player, uint32 itemEntry, Fn&& fn)
-    {
-        auto const visit = [&](uint8 bagSlot, uint8 slot)
-            {
-                Item* item = player->GetItemByPos(bagSlot, slot);
-                return !item || item->GetEntry() != itemEntry || item->IsInTrade() || fn(item);
-            };
-
-        for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
-            if (!visit(INVENTORY_SLOT_BAG_0, slot))
-                return;
-
-        for (uint8 bagSlot = INVENTORY_SLOT_BAG_START; bagSlot < INVENTORY_SLOT_BAG_END; ++bagSlot)
-            if (Bag* bag = player->GetBagByPos(bagSlot))
-                for (uint32 slot = 0; slot < bag->GetBagSize(); ++slot)
-                    if (!visit(bagSlot, uint8(slot)))
-                        return;
-    }
-
     static uint32 DepositSpecificItems(Player* player, std::vector<std::pair<uint32, uint32>> const& requestedItems, ItemAmountMap& deposited, bool& overflowed)
     {
         deposited.clear();
@@ -1695,6 +1793,7 @@ namespace ReagentBank
         std::map<uint32, StoredItem> storedItems;
         LoadStoredItems(player, storedItems);
         std::map<uint32, StoredItem> const previousItems = storedItems;
+        ItemAmountMap const questReserved = GetQuestReservedAmounts(player);
 
         uint32 totalDeposited = 0;
 
@@ -1712,7 +1811,7 @@ namespace ReagentBank
             if (!IsStorableReagent(proto, itemEntry, itemSubclass))
                 continue;
 
-            if (IsDepositExcluded(itemEntry) || IsNeededByActiveQuest(player, itemEntry))
+            if (IsDepositExcluded(itemEntry))
                 continue;
 
             // GetItemCount would also count stacks in a trade window, which DestroyItemCount
@@ -1724,6 +1823,10 @@ namespace ReagentBank
                     availableInBags += item->GetCount();
                     return true;
                 });
+
+            auto const reserved = questReserved.find(itemEntry);
+            if (reserved != questReserved.end())
+                availableInBags -= std::min<uint32>(availableInBags, reserved->second);
 
             uint32 const amountToDeposit = std::min<uint32>(requestedAmount, availableInBags);
             if (!amountToDeposit)
