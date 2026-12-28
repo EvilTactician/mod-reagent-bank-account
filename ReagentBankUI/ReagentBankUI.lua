@@ -175,8 +175,9 @@ local SEARCH_BOX_WIDTH = 210
 local SEARCH_BOX_DROP = 7
 local SEARCH_MIN_LENGTH = 3
 local SEARCH_DELAY = 0.45
-local EXCLUSION_ROW_COUNT = 8
+local EXCLUSION_ROW_COUNT = 10 -- at most; the list shows as many as its height has room for
 local EXCLUSION_ROW_HEIGHT = 22
+local SETTINGS_PANEL_WIDTH = 413 -- in the stock Interface window, which some addons enlarge
 local SHOPPING_RECIPE_BUTTON_WIDTH = 132
 local SHOPPING_PRINT_BUTTON_WIDTH = 96
 local SHOPPING_CLEAR_BUTTON_WIDTH = 96
@@ -3436,13 +3437,15 @@ function RB:UpdateExclusionList()
     end
 
     local exclusions = self.exclusions or {}
-    FauxScrollFrame_Update(panel.exclusionScroll, #exclusions, EXCLUSION_ROW_COUNT, EXCLUSION_ROW_HEIGHT)
+    local visibleRows = math.floor(((panel.exclusionList:GetHeight() or 0) - 12) / EXCLUSION_ROW_HEIGHT)
+    visibleRows = Clamp(visibleRows, 1, EXCLUSION_ROW_COUNT)
+    FauxScrollFrame_Update(panel.exclusionScroll, #exclusions, visibleRows, EXCLUSION_ROW_HEIGHT)
     local offset = FauxScrollFrame_GetOffset(panel.exclusionScroll) or 0
     local missingItemInfo = false
 
     for index = 1, EXCLUSION_ROW_COUNT do
         local row = panel.exclusionRows[index]
-        local itemEntry = exclusions[offset + index]
+        local itemEntry = index <= visibleRows and exclusions[offset + index]
 
         if itemEntry then
             local icon, name, link, _, missingInfo = GetItemDisplay(itemEntry)
@@ -5460,7 +5463,7 @@ function RB:CreateSettingsPanel()
     panel.note:SetText("Settings are saved per account.")
 
     local slider = CreateFrame("Slider", "ReagentBankUIScaleSlider", panel, "OptionsSliderTemplate")
-    slider:SetPoint("TOPLEFT", panel.note, "BOTTOMLEFT", 2, -34)
+    slider:SetPoint("TOPLEFT", panel.note, "BOTTOMLEFT", 2, -28)
     slider:SetWidth(200)
     slider:SetMinMaxValues(0.75, 1.20)
     slider:SetValueStep(0.05)
@@ -5482,18 +5485,17 @@ function RB:CreateSettingsPanel()
     end)
 
     panel.autoDepositHeader = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    panel.autoDepositHeader:SetPoint("TOPLEFT", slider, "BOTTOMLEFT", -2, -34)
+    panel.autoDepositHeader:SetPoint("TOPLEFT", slider, "BOTTOMLEFT", -2, -24)
     panel.autoDepositHeader:SetJustifyH("LEFT")
     panel.autoDepositHeader:SetText("Periodic auto-deposit")
 
     panel.autoDepositNote = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.autoDepositNote:SetPoint("TOPLEFT", panel.autoDepositHeader, "BOTTOMLEFT", 0, -6)
-    panel.autoDepositNote:SetPoint("RIGHT", -32, 0)
     panel.autoDepositNote:SetJustifyH("LEFT")
     panel.autoDepositNote:SetText("Runs Deposit All on a timer while you are online. Enter 0 to disable. Minimum: 30 seconds.")
 
     panel.autoDepositLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    panel.autoDepositLabel:SetPoint("TOPLEFT", panel.autoDepositNote, "BOTTOMLEFT", 0, -16)
+    panel.autoDepositLabel:SetPoint("TOPLEFT", panel.autoDepositNote, "BOTTOMLEFT", 0, -12)
     panel.autoDepositLabel:SetJustifyH("LEFT")
     panel.autoDepositLabel:SetText("Every")
 
@@ -5526,19 +5528,18 @@ function RB:CreateSettingsPanel()
     end)
 
     panel.autoDepositStatus = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    panel.autoDepositStatus:SetPoint("TOPLEFT", panel.autoDepositLabel, "BOTTOMLEFT", 0, -16)
+    panel.autoDepositStatus:SetPoint("TOPLEFT", panel.autoDepositLabel, "BOTTOMLEFT", 0, -12)
     panel.autoDepositStatus:SetPoint("RIGHT", -32, 0)
     panel.autoDepositStatus:SetJustifyH("LEFT")
     panel.autoDepositStatus:SetText("")
 
     panel.exclusionHeader = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    panel.exclusionHeader:SetPoint("TOPLEFT", panel.autoDepositStatus, "BOTTOMLEFT", 0, -22)
+    panel.exclusionHeader:SetPoint("TOPLEFT", panel.autoDepositStatus, "BOTTOMLEFT", 0, -16)
     panel.exclusionHeader:SetJustifyH("LEFT")
     panel.exclusionHeader:SetText("Deposit exclusions (this character)")
 
     panel.exclusionNote = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.exclusionNote:SetPoint("TOPLEFT", panel.exclusionHeader, "BOTTOMLEFT", 0, -6)
-    panel.exclusionNote:SetPoint("RIGHT", -32, 0)
     panel.exclusionNote:SetJustifyH("LEFT")
     panel.exclusionNote:SetText("Deposit All, Deposit Category and auto-deposit leave these in your bags; Deposit Exclusions banks them.")
 
@@ -5564,14 +5565,12 @@ function RB:CreateSettingsPanel()
 
     panel.exclusionHint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     panel.exclusionHint:SetPoint("TOPLEFT", panel.exclusionBox, "BOTTOMLEFT", -6, -6)
-    panel.exclusionHint:SetPoint("RIGHT", -32, 0)
     panel.exclusionHint:SetJustifyH("LEFT")
     panel.exclusionHint:SetText("Drag an item from your bags onto the box, Shift-click an item link into it, or type an item ID, then press Add.")
 
     panel.exclusionList = CreateFrame("Frame", nil, panel)
     panel.exclusionList:SetPoint("TOPLEFT", panel.exclusionHint, "BOTTOMLEFT", 0, -6)
-    panel.exclusionList:SetPoint("RIGHT", -32, 0)
-    panel.exclusionList:SetHeight((EXCLUSION_ROW_COUNT * EXCLUSION_ROW_HEIGHT) + 12)
+    panel.exclusionList:SetPoint("BOTTOMRIGHT", -32, 26)
     panel.exclusionList:SetBackdrop(INSET_BACKDROP)
     panel.exclusionList:SetBackdropColor(0.10, 0.10, 0.10, 1.00)
     panel.exclusionList:SetBackdropBorderColor(0.40, 0.40, 0.40, 1.00)
@@ -5627,12 +5626,16 @@ function RB:CreateSettingsPanel()
     end
 
     panel.exclusionScroll = CreateFrame("ScrollFrame", "ReagentBankUIExclusionScrollFrame", panel.exclusionList, "FauxScrollFrameTemplate")
-    panel.exclusionScroll:SetPoint("TOPLEFT", panel.exclusionRows[1], "TOPLEFT", 0, 0)
-    panel.exclusionScroll:SetPoint("BOTTOMRIGHT", panel.exclusionRows[EXCLUSION_ROW_COUNT], "BOTTOMRIGHT", 0, 0)
+    panel.exclusionScroll:SetPoint("TOPLEFT", 6, -6)
+    panel.exclusionScroll:SetPoint("BOTTOMRIGHT", -28, 6)
     panel.exclusionScroll:SetScript("OnVerticalScroll", function(selfScroll, offset)
         FauxScrollFrame_OnVerticalScroll(selfScroll, offset, EXCLUSION_ROW_HEIGHT, function()
             RB:UpdateExclusionList()
         end)
+    end)
+
+    panel.exclusionList:SetScript("OnSizeChanged", function()
+        RB:UpdateExclusionList()
     end)
 
     panel.exclusionStatus = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -5640,6 +5643,19 @@ function RB:CreateSettingsPanel()
     panel.exclusionStatus:SetPoint("RIGHT", -32, 0)
     panel.exclusionStatus:SetJustifyH("LEFT")
     panel.exclusionStatus:SetText("")
+
+    -- The long notes wrap at the panel's width: one held by its left and right edges is cut off instead.
+    local function FitNotes(width)
+        for _, note in ipairs({ panel.autoDepositNote, panel.exclusionNote, panel.exclusionHint }) do
+            note:SetWidth(width - 48)
+        end
+    end
+    FitNotes(SETTINGS_PANEL_WIDTH)
+    panel:SetScript("OnSizeChanged", function(_, width)
+        if width and width > 48 then
+            FitNotes(width)
+        end
+    end)
 
     panel:SetScript("OnUpdate", function(selfPanel)
         if selfPanel.exclusionRefreshAt and GetTime() >= selfPanel.exclusionRefreshAt then
